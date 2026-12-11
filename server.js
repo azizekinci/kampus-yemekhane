@@ -1,43 +1,45 @@
-const express = require('express');
-const session = require('express-session');
 require('dotenv').config();
-const pool = require('./db');
+const express = require('express');
+const cors = require('cors');
+const session = require('express-session');
+
 const authRoutes = require('./routes/auth');
+const menuRoutes = require('./routes/menu');
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 5000;
 
-// Tarayıcıdan gelen JSON ve form verilerini okuyabilmek için ara yazılımlar
+app.use(cors({
+  origin: 'http://localhost:3000',
+  credentials: true
+}));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Kullanıcı oturum yönetimi ayarları
 app.use(session({
-  secret: process.env.SESSION_SECRET,
+  secret: process.env.SESSION_SECRET || 'kampus-yemekhane-gizli-anahtar',
   resave: false,
   saveUninitialized: false,
-  cookie: { maxAge: 1000 * 60 * 60 * 24 } // 24 saat geçerli oturum
+  cookie: {
+    httpOnly: true,
+    secure: false,
+    maxAge: 24 * 60 * 60 * 1000
+  }
 }));
 
-// API Rotaları
+// Sağlık kontrolü
+app.get('/api/saglik', (req, res) => {
+  res.status(200).json({ durum: 'ok', mesaj: 'Kampüs Yemekhane API çalışıyor' });
+});
+
+// Rotalar
 app.use('/api/auth', authRoutes);
+app.use('/api/menuler', menuRoutes);
 
-// Sunucu ve PostgreSQL bağlantı durumu kontrol rotası
-app.get('/api/health', async (req, res) => {
-  try {
-    const result = await pool.query('SELECT NOW()');
-    res.json({
-      status: 'aktif',
-      message: 'Kampüs Yemekhane sunucusu ve veritabanı çalışıyor.',
-      serverTime: result.rows[0].now
-    });
-  } catch (err) {
-    console.error('Veritabanı bağlantı hatası:', err.message);
-    res.status(500).json({ status: 'hata', error: 'Veritabanına bağlanılamadı.' });
-  }
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Sunucu ${PORT} portunda çalışıyor...`);
+  });
+}
 
-// Sunucuyu başlat
-app.listen(PORT, () => {
-  console.log(`Sunucu http://localhost:${PORT} adresinde çalışıyor...`);
-});
+module.exports = app;
