@@ -5,6 +5,7 @@ const session = require('express-session');
 
 const authRoutes = require('./routes/auth');
 const menuRoutes = require('./routes/menu');
+const degerlendirmeRoutes = require('./routes/degerlendirme');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -35,6 +36,7 @@ app.get('/api/saglik', (req, res) => {
 // Rotalar
 app.use('/api/auth', authRoutes);
 app.use('/api/menuler', menuRoutes);
+app.use('/api/degerlendirmeler', degerlendirmeRoutes);
 
 if (require.main === module) {
   app.listen(PORT, () => {
