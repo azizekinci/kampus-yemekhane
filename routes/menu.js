@@ -181,12 +181,23 @@ router.post('/', yoneticiGerekli, zorunluAlanKontrol(['tarih', 'ogun']), async (
 
     await client.query('COMMIT');
 
+    const olusturulanMenu = {
+      ...yeniMenu,
+      yemekler: eklenenYemekler
+    };
+
+    // Bağlı tüm istemcilere gerçek zamanlı yeni menü bildirimi gönder
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('yeni_menu_bildirimi', {
+        mesaj: `${tarih.trim()} tarihli ${temizOgun} menüsü yayınlandı!`,
+        menu: olusturulanMenu
+      });
+    }
+
     res.status(201).json({
       mesaj: 'Menü başarıyla oluşturuldu.',
-      menu: {
-        ...yeniMenu,
-        yemekler: eklenenYemekler
-      }
+      menu: olusturulanMenu
     });
   } catch (err) {
     await client.query('ROLLBACK');

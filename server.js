@@ -1,7 +1,9 @@
 require('dotenv').config();
+const http = require('http');
 const express = require('express');
 const cors = require('cors');
 const session = require('express-session');
+const { Server } = require('socket.io');
 
 const authRoutes = require('./routes/auth');
 const menuRoutes = require('./routes/menu');
@@ -10,7 +12,25 @@ const istatistikRoutes = require('./routes/istatistik');
 const { rotaBulunamadi, genelHataYakalayici } = require('./middleware/errorMiddleware');
 
 const app = express();
+const server = http.createServer(app);
 const PORT = process.env.PORT || 5000;
+
+const io = new Server(server, {
+  cors: {
+    origin: 'http://localhost:3000',
+    credentials: true
+  }
+});
+
+app.set('io', io);
+
+io.on('connection', (socket) => {
+  console.log(`Yeni istemci bağlandı: ${socket.id}`);
+
+  socket.on('disconnect', () => {
+    console.log(`İstemci ayrıldı: ${socket.id}`);
+  });
+});
 
 app.use(cors({
   origin: 'http://localhost:3000',
@@ -46,8 +66,8 @@ app.use(rotaBulunamadi);
 app.use(genelHataYakalayici);
 
 if (require.main === module) {
-  app.listen(PORT, () => {
-    console.log(`Sunucu ${PORT} portunda çalışıyor...`);
+  server.listen(PORT, () => {
+    console.log(`Sunucu ve Socket.io ${PORT} portunda çalışıyor...`);
   });
 }
 

@@ -40,7 +40,7 @@ router.get('/yemek/:yemekId', async (req, res) => {
 // 2. Uç Nokta: Yemeğe puan ve yorum ekleme / güncelleme (Giriş yapmış kullanıcı) - POST /api/degerlendirmeler
 router.post('/', girisGerekli, zorunluAlanKontrol(['yemek_id', 'puan']), async (req, res) => {
   try {
-    const kullaniciId = req.session.kullanici.id;
+    const kullanici = req.session.kullanici;
     const yemekId = parseInt(req.body.yemek_id, 10);
     const puanDegeri = parseInt(req.body.puan, 10);
     const yorumMetni = req.body.yorum ? String(req.body.yorum).trim() : '';
@@ -57,21 +57,30 @@ router.post('/', girisGerekli, zorunluAlanKontrol(['yemek_id', 'puan']), async (
       return res.status(400).json({ hata: 'Yorum en fazla 500 karakter olabilir.' });
     }
 
-    // Yemek var mı kontrol et
-    const yemekKontrol = await pool.query('SELECT id FROM yemekler WHERE id = $1', [yemekId]);
+    const yemekKontrol = await pool.query('SELECT id, ad FROM yemekler WHERE id = $1', [yemekId]);
     if (yemekKontrol.rows.length === 0) {
       return res.status(404).json({ hata: 'Puanlanmak istenen yemek bulunamadı.' });
     }
 
-    // Aynı kullanıcı aynı yemeğe tekrar oy verirse güncelle (UPSERT)
     const kayitSonuc = await pool.query(
       `INSERT INTO puanlar (kullanici_id, yemek_id, puan, yorum)
        VALUES ($1, $2, $3, $4)
        ON CONFLICT (kullanici_id, yemek_id)
        DO UPDATE SET puan = EXCLUDED.puan, yorum = EXCLUDED.yorum, olusturulma_tarihi = CURRENT_TIMESTAMP
        RETURNING *`,
-      [kullaniciId, yemekId, puanDegeri, yorumMetni || null]
+      [kullanici.id, yemekId, puanDegeri, yorumMetni || null]
     );
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('yeni_degerlendirme_bildirimi', {
+        yemekId,
+        yemekAdi: yemekKontrol.rows[0].ad,
+        kullaniciAdi: kullanici.ad_soyad,
+        puan: puanDegeri,
+        yorum: yorumMetni || null
+      });
+    }
 
     res.status(201).json({
       mesaj: 'Değerlendirmeniz kaydedildi.',
@@ -93,7 +102,6 @@ router.delete('/:id', girisGerekli, async (req, res) => {
 
     const kullanici = req.session.kullanici;
 
-    // Yönetici her yorumu silebilir, öğrenci sadece kendi yorumunu silebilir
     const sorgu =
       kullanici.rol === 'yonetici'
         ? 'DELETE FROM puanlar WHERE id = $1 RETURNING id'
