@@ -6,6 +6,8 @@ const session = require('express-session');
 const authRoutes = require('./routes/auth');
 const menuRoutes = require('./routes/menu');
 const degerlendirmeRoutes = require('./routes/degerlendirme');
+const istatistikRoutes = require('./routes/istatistik');
+const { rotaBulunamadi, genelHataYakalayici } = require('./middleware/errorMiddleware');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -37,6 +39,11 @@ app.get('/api/saglik', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/menuler', menuRoutes);
 app.use('/api/degerlendirmeler', degerlendirmeRoutes);
+app.use('/api/istatistikler', istatistikRoutes);
+
+// Hata yakalama ara katmanları
+app.use(rotaBulunamadi);
+app.use(genelHataYakalayici);
 
 if (require.main === module) {
   app.listen(PORT, () => {
