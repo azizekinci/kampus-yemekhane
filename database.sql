@@ -1,37 +1,38 @@
--- 1. Kullanıcılar Tablosu (Öğrenci ve Admin)
-CREATE TABLE users (
-    id SERIAL PRIMARY KEY,
-    full_name VARCHAR(100) NOT NULL,
-    email VARCHAR(100) UNIQUE NOT NULL,
-    password_hash VARCHAR(255) NOT NULL,
-    role VARCHAR(20) DEFAULT 'student', -- 'student' veya 'admin'
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+DROP TABLE IF EXISTS puanlar CASCADE;
+DROP TABLE IF EXISTS yemekler CASCADE;
+DROP TABLE IF EXISTS menuler CASCADE;
+DROP TABLE IF EXISTS kullanicilar CASCADE;
+
+CREATE TABLE kullanicilar (
+  id SERIAL PRIMARY KEY,
+  ad_soyad VARCHAR(100) NOT NULL,
+  email VARCHAR(150) UNIQUE NOT NULL,
+  sifre VARCHAR(255) NOT NULL,
+  rol VARCHAR(20) NOT NULL DEFAULT 'ogrenci',
+  olusturulma_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- 2. Günlük Menüler Tablosu
-CREATE TABLE menus (
-    id SERIAL PRIMARY KEY,
-    menu_date DATE UNIQUE NOT NULL,
-    meal_type VARCHAR(30) DEFAULT 'Öğle Yemeği',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+CREATE TABLE menuler (
+  id SERIAL PRIMARY KEY,
+  tarih DATE NOT NULL,
+  ogun VARCHAR(20) NOT NULL,
+  olusturulma_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(tarih, ogun)
 );
 
--- 3. Menüdeki Yemekler Tablosu (Çorba, Ana Yemek, Yardımcı, Tatlı vb.)
-CREATE TABLE menu_items (
-    id SERIAL PRIMARY KEY,
-    menu_id INTEGER REFERENCES menus(id) ON DELETE CASCADE,
-    category VARCHAR(50) NOT NULL,
-    dish_name VARCHAR(100) NOT NULL,
-    calories INTEGER
+CREATE TABLE yemekler (
+  id SERIAL PRIMARY KEY,
+  menu_id INTEGER NOT NULL REFERENCES menuler(id) ON DELETE CASCADE,
+  ad VARCHAR(150) NOT NULL,
+  kategori VARCHAR(50) DEFAULT 'Ana Yemek',
+  kalori INTEGER
 );
 
--- 4. Puanlama ve Yorumlar Tablosu
-CREATE TABLE reviews (
-    id SERIAL PRIMARY KEY,
-    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-    menu_id INTEGER REFERENCES menus(id) ON DELETE CASCADE,
-    rating INTEGER CHECK (rating >= 1 AND rating <= 5) NOT NULL,
-    comment TEXT,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(user_id, menu_id) -- Bir öğrenci aynı günün menüsüne en fazla 1 kez oy verebilir
+CREATE TABLE puanlar (
+  id SERIAL PRIMARY KEY,
+  kullanici_id INTEGER NOT NULL REFERENCES kullanicilar(id) ON DELETE CASCADE,
+  yemek_id INTEGER NOT NULL REFERENCES yemekler(id) ON DELETE CASCADE,
+  puan INTEGER NOT NULL CHECK (puan >= 1 AND puan <= 5),
+  yorum TEXT,
+  olusturulma_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
