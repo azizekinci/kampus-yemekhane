@@ -1,8 +1,18 @@
 import React, { useState } from 'react';
-import { Calendar, Flame, Star, AlertCircle, Send, Trash2 } from 'lucide-react';
+import { Calendar, Flame, Star, Tag, Send, Trash2 } from 'lucide-react';
 import api from '../services/api';
 
+const ogunEtiketi = (ogun) => {
+  if (ogun === 'sabah') return 'Kahvaltı';
+  if (ogun === 'ogle') return 'Öğle Yemeği';
+  if (ogun === 'aksam') return 'Akşam Yemeği';
+  return ogun || 'Öğle Yemeği';
+};
+
 const MenuCard = ({ menu, kullanici, onPuanVerildi, onMenuSil }) => {
+  const [secilenYemekId, setSecilenYemekId] = useState(
+    Array.isArray(menu.yemekler) && menu.yemekler.length > 0 ? menu.yemekler[0].id : ''
+  );
   const [secilenPuan, setSecilenPuan] = useState(5);
   const [yorum, setYorum] = useState('');
   const [gonderiliyor, setGonderiliyor] = useState(false);
@@ -21,12 +31,18 @@ const MenuCard = ({ menu, kullanici, onPuanVerildi, onMenuSil }) => {
     e.preventDefault();
     if (!kullanici) return;
 
+    const hedefYemekId = secilenYemekId || menu.yemekler?.[0]?.id;
+    if (!hedefYemekId) {
+      setMesaj({ tip: 'hata', metin: 'Puanlanacak yemek bulunamadı.' });
+      return;
+    }
+
     setGonderiliyor(true);
     setMesaj({ tip: '', metin: '' });
 
     try {
       await api.post('/degerlendirmeler', {
-        menu_id: menu.id,
+        yemek_id: Number(hedefYemekId),
         puan: Number(secilenPuan),
         yorum: yorum.trim() || null,
       });
@@ -61,11 +77,16 @@ const MenuCard = ({ menu, kullanici, onPuanVerildi, onMenuSil }) => {
     ? menu.yemekler.reduce((toplam, y) => toplam + (Number(y.kalori) || 0), 0)
     : 0;
 
+  const yoneticiMi =
+    kullanici?.role === 'admin' ||
+    kullanici?.rol === 'admin' ||
+    kullanici?.rol === 'yonetici';
+
   return (
     <div className="menu-card">
       <div className="menu-card-header">
         <div>
-          <span className="ogun-badge">{menu.ogun || 'Öğle Yemeği'}</span>
+          <span className="ogun-badge">{ogunEtiketi(menu.ogun)}</span>
           <div className="menu-date">
             <Calendar size={15} />
             <span>{tarihFormatla(menu.tarih)}</span>
@@ -77,11 +98,7 @@ const MenuCard = ({ menu, kullanici, onPuanVerildi, onMenuSil }) => {
             <Flame size={15} />
             {toplamKalori} kcal
           </span>
-          <span className="rating-badge">
-            <Star size={15} fill="#f59e0b" color="#f59e0b" />
-            {menu.ortalama_puan ? Number(menu.ortalama_puan).toFixed(1) : 'Yeni'}
-          </span>
-          {kullanici?.rol === 'admin' && (
+          {yoneticiMi && (
             <button onClick={silmeIslemi} className="btn-icon-danger" title="Menüyü Sil">
               <Trash2 size={16} />
             </button>
@@ -94,15 +111,16 @@ const MenuCard = ({ menu, kullanici, onPuanVerildi, onMenuSil }) => {
           menu.yemekler.map((yemek, idx) => (
             <li key={yemek.id || idx} className="meal-item">
               <div className="meal-main">
-                <span className="meal-name">{yemek.yemek_adi}</span>
+                <span className="meal-name">{yemek.ad}</span>
                 {yemek.kalori && <span className="meal-cal">{yemek.kalori} kcal</span>}
               </div>
-              {yemek.alerjenler && (
-                <div className="meal-allergen">
-                  <AlertCircle size={12} />
-                  <span>Alerjen: {yemek.alerjenler}</span>
-                </div>
-              )}
+              <div className="meal-allergen">
+                <Tag size={12} />
+                <span>{yemek.kategori || 'Ana Yemek'}</span>
+                {Number(yemek.ortalama_puan) > 0 && (
+                  <span> · ★ {Number(yemek.ortalama_puan).toFixed(1)} ({yemek.puan_sayisi})</span>
+                )}
+              </div>
             </li>
           ))
         ) : (
@@ -110,8 +128,22 @@ const MenuCard = ({ menu, kullanici, onPuanVerildi, onMenuSil }) => {
         )}
       </ul>
 
-      {kullanici && (
+      {kullanici && Array.isArray(menu.yemekler) && menu.yemekler.length > 0 && (
         <form onSubmit={puanGonder} className="rating-form">
+          {menu.yemekler.length > 1 && (
+            <select
+              value={secilenYemekId}
+              onChange={(e) => setSecilenYemekId(e.target.value)}
+              style={{ marginBottom: '0.5rem', width: '100%' }}
+            >
+              {menu.yemekler.map((y) => (
+                <option key={y.id} value={y.id}>
+                  {y.ad}
+                </option>
+              ))}
+            </select>
+          )}
+
           <div className="rating-stars">
             {[1, 2, 3, 4, 5].map((sayi) => (
               <button
@@ -132,7 +164,7 @@ const MenuCard = ({ menu, kullanici, onPuanVerildi, onMenuSil }) => {
           <div className="rating-input-row">
             <input
               type="text"
-              placeholder="Yemek hakkındaki yorumunuz (isteğe bağlı)..."
+             placeholder="Yorumunuz (isteğe bağlı)"
               value={yorum}
               onChange={(e) => setYorum(e.target.value)}
             />

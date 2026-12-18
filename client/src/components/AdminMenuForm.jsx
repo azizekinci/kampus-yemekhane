@@ -4,15 +4,15 @@ import api from '../services/api';
 
 const AdminMenuForm = ({ onMenuEklendi }) => {
   const [tarih, setTarih] = useState(new Date().toISOString().split('T')[0]);
-  const [ogun, setOgun] = useState('Öğle Yemeği');
+  const [ogun, setOgun] = useState('ogle');
   const [yemekler, setYemekler] = useState([
-    { yemek_adi: '', kalori: '', alerjenler: '' },
+    { ad: '', kalori: '', kategori: '' },
   ]);
   const [yukleniyor, setYukleniyor] = useState(false);
   const [bildirim, setBildirim] = useState({ tip: '', metin: '' });
 
   const yemekSatiriEkle = () => {
-    setYemekler([...yemekler, { yemek_adi: '', kalori: '', alerjenler: '' }]);
+    setYemekler([...yemekler, { ad: '', kalori: '', kategori: '' }]);
   };
 
   const yemekSatiriSil = (index) => {
@@ -22,6 +22,7 @@ const AdminMenuForm = ({ onMenuEklendi }) => {
 
   const yemekGuncelle = (index, alan, deger) => {
     const kopya = [...yemekler];
+    if (alan === 'kalori' && Number(deger) < 0) return;
     kopya[index][alan] = deger;
     setYemekler(kopya);
   };
@@ -31,11 +32,11 @@ const AdminMenuForm = ({ onMenuEklendi }) => {
     setBildirim({ tip: '', metin: '' });
 
     const gecerliYemekler = yemekler
-      .filter((y) => y.yemek_adi.trim() !== '')
+      .filter((y) => y.ad.trim() !== '')
       .map((y) => ({
-        yemek_adi: y.yemek_adi.trim(),
-        kalori: y.kalori ? Number(y.kalori) : null,
-        alerjenler: y.alerjenler.trim() || null,
+        ad: y.ad.trim(),
+        kalori: y.kalori !== '' ? Math.max(0, Number(y.kalori)) : null,
+        kategori: y.kategori.trim() || 'Ana Yemek',
       }));
 
     if (gecerliYemekler.length === 0) {
@@ -52,7 +53,7 @@ const AdminMenuForm = ({ onMenuEklendi }) => {
       });
 
       setBildirim({ tip: 'basari', metin: 'Yeni menü başarıyla yayınlandı!' });
-      setYemekler([{ yemek_adi: '', kalori: '', alerjenler: '' }]);
+      setYemekler([{ ad: '', kalori: '', kategori: '' }]);
       if (onMenuEklendi) onMenuEklendi();
     } catch (err) {
       setBildirim({
@@ -81,22 +82,42 @@ const AdminMenuForm = ({ onMenuEklendi }) => {
         <div className="form-row">
           <div className="form-group">
             <label>Tarih</label>
-            <input
-              type="date"
-              required
-              value={tarih}
-              onChange={(e) => setTarih(e.target.value)}
-            />
+   <div style={{ position: 'relative' }}>
+  <input
+    type="text"
+    required
+    readOnly
+    value={tarih ? tarih.split('-').reverse().join('.') : ''}
+    placeholder="gg.aa.yyyy"
+    onClick={() => document.getElementById('gizli-takvim').showPicker()}
+    style={{ width: '100%', cursor: 'pointer', backgroundColor: '#fff' }}
+  />
+  <input
+    id="gizli-takvim"
+    type="date"
+    value={tarih}
+    min="2024-01-01"
+    max="2030-12-31"
+    onChange={(e) => setTarih(e.target.value)}
+    style={{
+      position: 'absolute',
+      opacity: 0,
+      pointerEvents: 'none',
+      width: 0,
+      height: 0,
+    }}
+  />
+</div>
           </div>
 
           <div className="form-group">
             <label>Öğün</label>
             <select value={ogun} onChange={(e) => setOgun(e.target.value)}>
-              <option value="Öğle Yemeği">Öğle Yemeği</option>
-              <option value="Akşam Yemeği">Akşam Yemeği</option>
-              <option value="Kahvaltı">Kahvaltı</option>
-            </select>
-          </div>
+           <option value="sabah">Kahvaltı</option>
+           <option value="ogle">Öğle Yemeği</option>
+           <option value="aksam">Akşam Yemeği</option>
+             </select>
+         </div>
         </div>
 
         <div className="meals-builder">
@@ -107,20 +128,22 @@ const AdminMenuForm = ({ onMenuEklendi }) => {
                 type="text"
                 required
                 placeholder="Yemek adı (Örn: Mercimek Çorbası)"
-                value={yemek.yemek_adi}
-                onChange={(e) => yemekGuncelle(idx, 'yemek_adi', e.target.value)}
+                value={yemek.ad}
+                onChange={(e) => yemekGuncelle(idx, 'ad', e.target.value)}
               />
               <input
                 type="number"
+                min="0"
+                step="1"
                 placeholder="Kalori (kcal)"
                 value={yemek.kalori}
                 onChange={(e) => yemekGuncelle(idx, 'kalori', e.target.value)}
               />
               <input
                 type="text"
-                placeholder="Alerjenler (Örn: Gluten, Süt)"
-                value={yemek.alerjenler}
-                onChange={(e) => yemekGuncelle(idx, 'alerjenler', e.target.value)}
+                placeholder="Kategori (Örn:Ana Yemek, Ara Sıcak)"
+                value={yemek.kategori}
+                onChange={(e) => yemekGuncelle(idx, 'kategori', e.target.value)}
               />
               {yemekler.length > 1 && (
                 <button

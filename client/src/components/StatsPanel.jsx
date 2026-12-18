@@ -5,9 +5,9 @@ const StatsPanel = ({ istatistikler }) => {
   if (!istatistikler) return null;
 
   const {
-    genel_ozet = {},
-    en_begenilen_yemekler = [],
-    gunluk_ortalamalar = [],
+    ozet = {},
+    enYuksekPuanliYemekler = [],
+    kategoriIstatistikleri = [],
   } = istatistikler;
 
   return (
@@ -21,7 +21,7 @@ const StatsPanel = ({ istatistikler }) => {
         <div className="stat-box">
           <UtensilsCrossed size={20} />
           <div>
-            <span className="stat-value">{genel_ozet.toplam_menu ?? 0}</span>
+            <span className="stat-value">{ozet.toplam_menu ?? 0}</span>
             <span className="stat-label">Toplam Menü</span>
           </div>
         </div>
@@ -29,7 +29,7 @@ const StatsPanel = ({ istatistikler }) => {
         <div className="stat-box">
           <MessageSquare size={20} />
           <div>
-            <span className="stat-value">{genel_ozet.toplam_degerlendirme ?? 0}</span>
+            <span className="stat-value">{ozet.toplam_degerlendirme ?? 0}</span>
             <span className="stat-label">Toplam Değerlendirme</span>
           </div>
         </div>
@@ -38,8 +38,8 @@ const StatsPanel = ({ istatistikler }) => {
           <Award size={20} />
           <div>
             <span className="stat-value">
-              {genel_ozet.genel_ortalama
-                ? Number(genel_ozet.genel_ortalama).toFixed(1)
+              {ozet.genel_ortalama_puan
+                ? Number(ozet.genel_ortalama_puan).toFixed(1)
                 : '0.0'}
             </span>
             <span className="stat-label">Genel Ortalama Puan</span>
@@ -47,17 +47,17 @@ const StatsPanel = ({ istatistikler }) => {
         </div>
       </div>
 
-      {en_begenilen_yemekler.length > 0 && (
+      {enYuksekPuanliYemekler.length > 0 && (
         <div className="top-meals-card">
           <h3>En Çok Beğenilen Yemekler</h3>
           <ul className="top-meals-list">
-            {en_begenilen_yemekler.map((item, idx) => (
-              <li key={idx} className="top-meal-row">
+            {enYuksekPuanliYemekler.map((item, idx) => (
+              <li key={item.id || idx} className="top-meal-row">
                 <span>
-                  <strong>#{idx + 1}</strong> {item.yemek_adi}
+                  <strong>#{idx + 1}</strong> {item.ad}
                 </span>
                 <span className="top-meal-score">
-                  ★ {Number(item.ortalama_puan).toFixed(1)} ({item.oy_sayisi} oy)
+                  ★ {Number(item.ortalama_puan).toFixed(1)} ({item.puan_sayisi} oy)
                 </span>
               </li>
             ))}
@@ -65,17 +65,17 @@ const StatsPanel = ({ istatistikler }) => {
         </div>
       )}
 
-      {gunluk_ortalamalar.length > 0 && (
+      {kategoriIstatistikleri.length > 0 && (
         <div className="top-meals-card">
-          <h3>Son Günlük Ortalamalar</h3>
+          <h3>Kategori Ortalamaları</h3>
           <ul className="top-meals-list">
-            {gunluk_ortalamalar.map((gun, idx) => (
+            {kategoriIstatistikleri.map((kat, idx) => (
               <li key={idx} className="top-meal-row">
                 <span>
-                  {new Date(gun.tarih).toLocaleDateString('tr-TR')} ({gun.ogun})
+                  {kat.kategori} ({kat.yemek_sayisi} yemek)
                 </span>
                 <span className="top-meal-score">
-                  ★ {Number(gun.ortalama_puan).toFixed(1)}
+                  ★ {Number(kat.ortalama_puan).toFixed(1)}
                 </span>
               </li>
             ))}
