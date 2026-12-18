@@ -16,12 +16,12 @@ router.get('/yemek/:yemekId', async (req, res) => {
         p.id,
         p.yemek_id,
         p.kullanici_id,
-        k.ad_soyad AS kullanici_adi,
+        k.full_name AS kullanici_adi,
         p.puan,
         p.yorum,
         p.olusturulma_tarihi
       FROM puanlar p
-      JOIN kullanicilar k ON k.id = p.kullanici_id
+      JOIN users k ON k.id = p.kullanici_id
       WHERE p.yemek_id = $1
       ORDER BY p.olusturulma_tarihi DESC`,
       [yemekId]
@@ -40,7 +40,7 @@ router.get('/yemek/:yemekId', async (req, res) => {
 // 2. Uç Nokta: Yemeğe puan ve yorum ekleme / güncelleme (Giriş yapmış kullanıcı) - POST /api/degerlendirmeler
 router.post('/', girisGerekli, zorunluAlanKontrol(['yemek_id', 'puan']), async (req, res) => {
   try {
-    const kullanici = req.session.kullanici;
+    const kullanici = req.session.user || req.session.kullanici;
     const yemekId = parseInt(req.body.yemek_id, 10);
     const puanDegeri = parseInt(req.body.puan, 10);
     const yorumMetni = req.body.yorum ? String(req.body.yorum).trim() : '';
@@ -76,7 +76,7 @@ router.post('/', girisGerekli, zorunluAlanKontrol(['yemek_id', 'puan']), async (
       io.emit('yeni_degerlendirme_bildirimi', {
         yemekId,
         yemekAdi: yemekKontrol.rows[0].ad,
-        kullaniciAdi: kullanici.ad_soyad,
+        kullaniciAdi: kullanici.full_name || kullanici.ad_soyad,
         puan: puanDegeri,
         yorum: yorumMetni || null
       });
@@ -100,15 +100,17 @@ router.delete('/:id', girisGerekli, async (req, res) => {
       return res.status(400).json({ hata: 'Geçersiz değerlendirme ID formatı.' });
     }
 
-    const kullanici = req.session.kullanici;
+    const kullanici = req.session.user || req.session.kullanici;
+    const rol = kullanici.role || kullanici.rol;
+    const yoneticiMi = rol === 'admin' || rol === 'yonetici';
 
-    const sorgu =
-      kullanici.rol === 'yonetici'
-        ? 'DELETE FROM puanlar WHERE id = $1 RETURNING id'
-        : 'DELETE FROM puanlar WHERE id = $1 AND kullanici_id = $2 RETURNING id';
+    const sorgu = yoneticiMi
+      ? 'DELETE FROM puanlar WHERE id = $1 RETURNING id'
+      : 'DELETE FROM puanlar WHERE id = $1 AND kullanici_id = $2 RETURNING id';
 
-    const parametreler =
-      kullanici.rol === 'yonetici' ? [degerlendirmeId] : [degerlendirmeId, kullanici.id];
+    const parametreler = yoneticiMi
+      ? [degerlendirmeId]
+      : [degerlendirmeId, kullanici.id];
 
     const silmeSonuc = await pool.query(sorgu, parametreler);
 

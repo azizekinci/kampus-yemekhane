@@ -1,6 +1,7 @@
 // Oturum kontrolü (401 Unauthorized)
 const girisGerekli = (req, res, next) => {
-  if (!req.session || !req.session.kullanici) {
+  const aktifKullanici = req.session && (req.session.user || req.session.kullanici);
+  if (!aktifKullanici) {
     return res.status(401).json({
       hata: 'Bu işlem için giriş yapmanız gerekmektedir.'
     });
@@ -10,13 +11,15 @@ const girisGerekli = (req, res, next) => {
 
 // Rol bazlı yetkilendirme kontrolü (403 Forbidden)
 const yoneticiGerekli = (req, res, next) => {
-  if (!req.session || !req.session.kullanici) {
+  const aktifKullanici = req.session && (req.session.user || req.session.kullanici);
+  if (!aktifKullanici) {
     return res.status(401).json({
       hata: 'Bu işlem için giriş yapmanız gerekmektedir.'
     });
   }
 
-  if (req.session.kullanici.rol !== 'yonetici') {
+  const rol = aktifKullanici.role || aktifKullanici.rol;
+  if (rol !== 'admin' && rol !== 'yonetici') {
     return res.status(403).json({
       hata: 'Bu işlem için yönetici yetkisi gerekmektedir.'
     });
