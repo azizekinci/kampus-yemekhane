@@ -13,12 +13,12 @@ const Navbar = ({ kullanici, onGirisAc, onCikisYap }) => {
         {kullanici ? (
           <div className="user-info">
             <span className="user-badge">
-              {kullanici.rol === 'admin' ? (
+              {kullanici.role === 'admin' ? (
                 <ShieldCheck size={16} />
               ) : (
                 <User size={16} />
               )}
-              {kullanici.ad_soyad} ({kullanici.rol === 'admin' ? 'Yönetici' : 'Öğrenci'})
+              {kullanici.full_name} ({kullanici.role === 'admin' ? 'Yönetici' : 'Öğrenci'})
             </span>
             <button onClick={onCikisYap} className="btn btn-outline">
               <LogOut size={16} />
