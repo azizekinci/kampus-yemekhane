@@ -18,25 +18,25 @@ const AuthModal = ({ acik, onKapat, onBasariliGiris }) => {
     setYukleniyor(true);
 
     try {
-      const endpoint = kayitModu ? '/auth/kayit' : '/auth/giris';
+      const endpoint = kayitModu ? '/auth/register' : '/auth/login';
       const payload = kayitModu
-        ? { ad_soyad: adSoyad, email, sifre }
-        : { email, sifre };
+        ? { full_name: adSoyad, email, password: sifre }
+        : { email, password: sifre };
 
       const res = await api.post(endpoint, payload);
 
-      if (res.data.token) {
-        localStorage.setItem('token', res.data.token);
-        localStorage.setItem('kullanici', JSON.stringify(res.data.kullanici));
-        onBasariliGiris(res.data.kullanici);
-        onKapat();
-      } else if (kayitModu) {
+      if (kayitModu) {
         setKayitModu(false);
         setHata('Kayıt başarılı! Şimdi giriş yapabilirsiniz.');
+      } else if (res.data.user) {
+        localStorage.setItem('kullanici', JSON.stringify(res.data.user));
+        onBasariliGiris(res.data.user);
+        onKapat();
       }
     } catch (err) {
       setHata(
-        err.response?.data?.hata ||
+        err.response?.data?.error ||
+          err.response?.data?.hata ||
           err.response?.data?.mesaj ||
           'İşlem sırasında bir hata oluştu.'
       );
