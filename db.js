@@ -1,5 +1,5 @@
 const { Pool } = require('pg');
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 
 const pool = new Pool({
   user: process.env.DB_USER,
@@ -9,8 +9,10 @@ const pool = new Pool({
   port: process.env.DB_PORT,
 });
 
-pool.on('connect', () => {
-  console.log('PostgreSQL veritabanina basariyla baglanildi.');
-});
+if (process.env.NODE_ENV !== 'test') {
+  pool.on('connect', () => {
+    console.log('PostgreSQL veritabanina basariyla baglanildi.');
+  });
+}
 
-module.exports = pool;
+module.exports = pool;

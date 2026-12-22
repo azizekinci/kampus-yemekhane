@@ -40,7 +40,7 @@ router.get('/yemek/:yemekId', async (req, res) => {
 // 2. Uç Nokta: Yemeğe puan ve yorum ekleme / güncelleme (Giriş yapmış kullanıcı) - POST /api/degerlendirmeler
 router.post('/', girisGerekli, zorunluAlanKontrol(['yemek_id', 'puan']), async (req, res) => {
   try {
-    const kullanici = req.session.user || req.session.kullanici;
+    const kullanici = req.session.user;
     const yemekId = parseInt(req.body.yemek_id, 10);
     const puanDegeri = parseInt(req.body.puan, 10);
     const yorumMetni = req.body.yorum ? String(req.body.yorum).trim() : '';
@@ -74,9 +74,10 @@ router.post('/', girisGerekli, zorunluAlanKontrol(['yemek_id', 'puan']), async (
     const io = req.app.get('io');
     if (io) {
       io.emit('yeni_degerlendirme_bildirimi', {
+        mesaj: `${kullanici.full_name} "${yemekKontrol.rows[0].ad}" yemeğine ${puanDegeri} puan verdi.`,
         yemekId,
         yemekAdi: yemekKontrol.rows[0].ad,
-        kullaniciAdi: kullanici.full_name || kullanici.ad_soyad,
+        kullaniciAdi: kullanici.full_name,
         puan: puanDegeri,
         yorum: yorumMetni || null
       });
@@ -100,9 +101,8 @@ router.delete('/:id', girisGerekli, async (req, res) => {
       return res.status(400).json({ hata: 'Geçersiz değerlendirme ID formatı.' });
     }
 
-    const kullanici = req.session.user || req.session.kullanici;
-    const rol = kullanici.role || kullanici.rol;
-    const yoneticiMi = rol === 'admin' || rol === 'yonetici';
+    const kullanici = req.session.user;
+    const yoneticiMi = kullanici.role === 'admin';
 
     const sorgu = yoneticiMi
       ? 'DELETE FROM puanlar WHERE id = $1 RETURNING id'
@@ -112,17 +112,31 @@ router.delete('/:id', girisGerekli, async (req, res) => {
       ? [degerlendirmeId]
       : [degerlendirmeId, kullanici.id];
 
-    const silmeSonuc = await pool.query(sorgu, parametreler);
-
-    if (silmeSonuc.rows.length === 0) {
-      return res.status(404).json({ hata: 'Değerlendirme bulunamadı veya silme yetkiniz yok.' });
+    // Önce kaydın var olup olmadığına bakılır: yoksa 404, başkasınınsa 403
+    const kayit = await pool.query('SELECT id, kullanici_id, yemek_id FROM puanlar WHERE id = $1', [degerlendirmeId]);
+    if (kayit.rows.length === 0) {
+      return res.status(404).json({ hata: 'Değerlendirme bulunamadı.' });
+    }
+    if (!yoneticiMi && kayit.rows[0].kullanici_id !== kullanici.id) {
+      return res.status(403).json({ hata: 'Yalnızca kendi değerlendirmenizi silebilirsiniz.' });
     }
 
-    res.status(200).json({ mesaj: 'Değerlendirme başarıyla silindi.', id: degerlendirmeId });
+    await pool.query(sorgu, parametreler);
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('degerlendirme_silindi_bildirimi', {
+        degerlendirmeId,
+        yemekId: kayit.rows[0].yemek_id
+      });
+    }
+
+    // Başarılı silmede gövdesiz 204 No Content döner
+    res.status(204).send();
   } catch (err) {
     console.error('Değerlendirme silme hatası:', err);
     res.status(500).json({ hata: 'Değerlendirme silinirken sunucu hatası oluştu.' });
   }
 });
 
-module.exports = router;
+module.exports = router;

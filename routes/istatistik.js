@@ -11,7 +11,7 @@ router.get('/', async (req, res) => {
           (SELECT COUNT(*)::int FROM menuler) AS toplam_menu,
           (SELECT COUNT(*)::int FROM yemekler) AS toplam_yemek,
           (SELECT COUNT(*)::int FROM puanlar) AS toplam_degerlendirme,
-          (SELECT COUNT(*)::int FROM kullanicilar WHERE rol = 'ogrenci') AS toplam_ogrenci,
+          (SELECT COUNT(*)::int FROM users WHERE role = 'ogrenci') AS toplam_ogrenci,
           (SELECT COALESCE(ROUND(AVG(puan), 2), 0) FROM puanlar) AS genel_ortalama_puan
       `),
       pool.query(`
@@ -44,10 +44,10 @@ router.get('/', async (req, res) => {
           p.puan,
           p.yorum,
           p.olusturulma_tarihi,
-          k.ad_soyad AS kullanici_adi,
+          k.full_name AS kullanici_adi,
           y.ad AS yemek_adi
         FROM puanlar p
-        JOIN kullanicilar k ON k.id = p.kullanici_id
+        JOIN users k ON k.id = p.kullanici_id
         JOIN yemekler y ON y.id = p.yemek_id
         ORDER BY p.olusturulma_tarihi DESC
         LIMIT 5
@@ -66,4 +66,4 @@ router.get('/', async (req, res) => {
   }
 });
 
-module.exports = router;
+module.exports = router;

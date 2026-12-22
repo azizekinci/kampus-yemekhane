@@ -1,4 +1,4 @@
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 const http = require('http');
 const express = require('express');
 const cors = require('cors');
@@ -13,11 +13,16 @@ const { rotaBulunamadi, genelHataYakalayici } = require('./middleware/errorMiddl
 
 const app = express();
 const server = http.createServer(app);
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 3000;
+const IZINLI_ORIGINLER = ['http://localhost:5173', 'http://127.0.0.1:5173'];
+
+if (!process.env.SESSION_SECRET && process.env.NODE_ENV !== 'test') {
+  console.warn('UYARI: SESSION_SECRET .env dosyasında tanımlı değil!');
+}
 
 const io = new Server(server, {
   cors: {
-    origin: ['http://localhost:3000', 'http://localhost:5173'],
+    origin: IZINLI_ORIGINLER,
     credentials: true
   }
 });
@@ -33,19 +38,20 @@ io.on('connection', (socket) => {
 });
 
 app.use(cors({
-  origin: ['http://localhost:3000', 'http://localhost:5173'],
+  origin: IZINLI_ORIGINLER,
   credentials: true
 }));
-app.use(express.json());
+app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ extended: true }));
 
 app.use(session({
-  secret: process.env.SESSION_SECRET || 'kampus-yemekhane-gizli-anahtar',
+  secret: process.env.SESSION_SECRET || 'yalnizca-gelistirme-icin-varsayilan',
   resave: false,
   saveUninitialized: false,
   cookie: {
     httpOnly: true,
-    secure: false,
+    secure: false, // HTTPS ile yayına alınırsa true yapılmalı
+    sameSite: 'lax',
     maxAge: 24 * 60 * 60 * 1000
   }
 }));
@@ -71,4 +77,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = app;
+module.exports = app;
