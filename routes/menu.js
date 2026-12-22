@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../db');
 const { yoneticiGerekli, zorunluAlanKontrol } = require('../middleware/authMiddleware');
+const { gecerliTarihMi, gecerliOgunMu, yemekListesiniDogrula } = require('../middleware/validasyon');
 
 // 1. Uç Nokta: Menüleri listeleme (Arama, Tarih/Öğün Filtreleme ve Sayfalama) - GET /api/menuler
 router.get('/', async (req, res) => {
@@ -15,6 +16,10 @@ router.get('/', async (req, res) => {
     const kosullar = [];
     const parametreler = [];
     let paramIndex = 1;
+
+    if (tarih.trim() !== '' && !gecerliTarihMi(tarih)) {
+      return res.status(400).json({ hata: 'Tarih filtresi YYYY-MM-DD biçiminde olmalıdır.' });
+    }
 
     if (tarih.trim() !== '') {
       kosullar.push(`m.tarih = $${paramIndex}`);
@@ -132,73 +137,66 @@ router.get('/:id', async (req, res) => {
   }
 });
 
+// Menü + yemek alanlarını ortak şekilde doğrulayan yardımcı
+const menuGirdisiniDogrula = (body) => {
+  const { tarih, ogun, yemekler } = body;
+  if (!gecerliTarihMi(tarih)) {
+    return { hata: 'Tarih YYYY-MM-DD biçiminde geçerli bir tarih olmalıdır.' };
+  }
+  if (!gecerliOgunMu(ogun)) {
+    return { hata: 'Öğün alanı yalnızca sabah, ogle veya aksam olabilir.' };
+  }
+  const yemekSonuc = yemekListesiniDogrula(yemekler);
+  if (yemekSonuc.hata) {
+    return { hata: yemekSonuc.hata };
+  }
+  return {
+    tarih: tarih.trim(),
+    ogun: String(ogun).trim().toLowerCase(),
+    yemekler: yemekSonuc.yemekler
+  };
+};
+
 // 3. Uç Nokta: Yeni menü ve yemekleri oluşturma (Sadece Yönetici) - POST /api/menuler
 router.post('/', yoneticiGerekli, zorunluAlanKontrol(['tarih', 'ogun']), async (req, res) => {
+  const girdi = menuGirdisiniDogrula(req.body);
+  if (girdi.hata) {
+    return res.status(400).json({ hata: girdi.hata });
+  }
+
   const client = await pool.connect();
   try {
-    const { tarih, ogun, yemekler = [] } = req.body;
-    const gecerliOgunler = ['ogle', 'aksam', 'sabah'];
-    const temizOgun = String(ogun).trim().toLowerCase();
-
-    if (!gecerliOgunler.includes(temizOgun)) {
-      return res.status(400).json({
-        hata: 'Öğün alanı yalnızca sabah, ogle veya aksam olabilir.'
-      });
-    }
-
-    if (!Array.isArray(yemekler) || yemekler.length === 0) {
-      return res.status(400).json({
-        hata: 'Menüye en az bir yemek eklenmelidir.'
-      });
-    }
-
     await client.query('BEGIN');
 
     const menuEkle = await client.query(
       'INSERT INTO menuler (tarih, ogun) VALUES ($1, $2) RETURNING *',
-      [tarih.trim(), temizOgun]
+      [girdi.tarih, girdi.ogun]
     );
     const yeniMenu = menuEkle.rows[0];
 
     const eklenenYemekler = [];
-    for (const yemek of yemekler) {
-      if (!yemek.ad || String(yemek.ad).trim() === '') {
-        await client.query('ROLLBACK');
-        return res.status(400).json({ hata: 'Her yemeğin adı zorunludur.' });
-      }
-      const kaloriDegeri = yemek.kalori ? parseInt(yemek.kalori, 10) : null;
+    for (const yemek of girdi.yemekler) {
       const yemekEkle = await client.query(
         'INSERT INTO yemekler (menu_id, ad, kategori, kalori) VALUES ($1, $2, $3, $4) RETURNING *',
-        [
-          yeniMenu.id,
-          String(yemek.ad).trim(),
-          yemek.kategori ? String(yemek.kategori).trim() : 'Ana Yemek',
-          isNaN(kaloriDegeri) ? null : kaloriDegeri
-        ]
+        [yeniMenu.id, yemek.ad, yemek.kategori, yemek.kalori]
       );
       eklenenYemekler.push(yemekEkle.rows[0]);
     }
 
     await client.query('COMMIT');
 
-    const olusturulanMenu = {
-      ...yeniMenu,
-      yemekler: eklenenYemekler
-    };
+    const olusturulanMenu = { ...yeniMenu, yemekler: eklenenYemekler };
 
     // Bağlı tüm istemcilere gerçek zamanlı yeni menü bildirimi gönder
     const io = req.app.get('io');
     if (io) {
       io.emit('yeni_menu_bildirimi', {
-        mesaj: `${tarih.trim()} tarihli ${temizOgun} menüsü yayınlandı!`,
+        mesaj: `${girdi.tarih} tarihli ${girdi.ogun} menüsü yayınlandı!`,
         menu: olusturulanMenu
       });
     }
 
-    res.status(201).json({
-      mesaj: 'Menü başarıyla oluşturuldu.',
-      menu: olusturulanMenu
-    });
+    res.status(201).json({ mesaj: 'Menü başarıyla oluşturuldu.', menu: olusturulanMenu });
   } catch (err) {
     await client.query('ROLLBACK');
     if (err.code === '23505') {
@@ -212,22 +210,26 @@ router.post('/', yoneticiGerekli, zorunluAlanKontrol(['tarih', 'ogun']), async (
 });
 
 // 4. Uç Nokta: Mevcut menüyü ve yemeklerini güncelleme (Sadece Yönetici) - PUT /api/menuler/:id
+// id'si gönderilen yemekler güncellenir (puanları korunur), id'siz yemekler eklenir,
+// listeden çıkarılan yemekler silinir.
 router.put('/:id', yoneticiGerekli, zorunluAlanKontrol(['tarih', 'ogun']), async (req, res) => {
+  const menuId = parseInt(req.params.id, 10);
+  if (isNaN(menuId)) {
+    return res.status(400).json({ hata: 'Geçersiz menü ID formatı.' });
+  }
+
+  const girdi = menuGirdisiniDogrula(req.body);
+  if (girdi.hata) {
+    return res.status(400).json({ hata: girdi.hata });
+  }
+
   const client = await pool.connect();
   try {
-    const menuId = parseInt(req.params.id, 10);
-    if (isNaN(menuId)) {
-      return res.status(400).json({ hata: 'Geçersiz menü ID formatı.' });
-    }
-
-    const { tarih, ogun, yemekler } = req.body;
-    const temizOgun = String(ogun).trim().toLowerCase();
-
     await client.query('BEGIN');
 
     const menuGuncelle = await client.query(
       'UPDATE menuler SET tarih = $1, ogun = $2 WHERE id = $3 RETURNING *',
-      [tarih.trim(), temizOgun, menuId]
+      [girdi.tarih, girdi.ogun, menuId]
     );
 
     if (menuGuncelle.rows.length === 0) {
@@ -235,37 +237,48 @@ router.put('/:id', yoneticiGerekli, zorunluAlanKontrol(['tarih', 'ogun']), async
       return res.status(404).json({ hata: 'Güncellenecek menü bulunamadı.' });
     }
 
-    let guncelYemekler = [];
-    if (Array.isArray(yemekler)) {
-      await client.query('DELETE FROM yemekler WHERE menu_id = $1', [menuId]);
-      for (const yemek of yemekler) {
-        if (!yemek.ad || String(yemek.ad).trim() === '') {
-          await client.query('ROLLBACK');
-          return res.status(400).json({ hata: 'Her yemeğin adı zorunludur.' });
-        }
-        const kaloriDegeri = yemek.kalori ? parseInt(yemek.kalori, 10) : null;
-        const yemekEkle = await client.query(
-          'INSERT INTO yemekler (menu_id, ad, kategori, kalori) VALUES ($1, $2, $3, $4) RETURNING *',
-          [
-            menuId,
-            String(yemek.ad).trim(),
-            yemek.kategori ? String(yemek.kategori).trim() : 'Ana Yemek',
-            isNaN(kaloriDegeri) ? null : kaloriDegeri
-          ]
+    const mevcut = await client.query('SELECT id FROM yemekler WHERE menu_id = $1', [menuId]);
+    const mevcutIdler = mevcut.rows.map((r) => r.id);
+    const korunanIdler = girdi.yemekler
+      .map((y) => y.id)
+      .filter((id) => id !== null && mevcutIdler.includes(id));
+
+    // Listeden çıkarılan yemekleri sil
+    await client.query(
+      'DELETE FROM yemekler WHERE menu_id = $1 AND NOT (id = ANY($2::int[]))',
+      [menuId, korunanIdler]
+    );
+
+    const guncelYemekler = [];
+    for (const yemek of girdi.yemekler) {
+      let sonuc;
+      if (yemek.id !== null && korunanIdler.includes(yemek.id)) {
+        sonuc = await client.query(
+          'UPDATE yemekler SET ad = $1, kategori = $2, kalori = $3 WHERE id = $4 AND menu_id = $5 RETURNING *',
+          [yemek.ad, yemek.kategori, yemek.kalori, yemek.id, menuId]
         );
-        guncelYemekler.push(yemekEkle.rows[0]);
+      } else {
+        sonuc = await client.query(
+          'INSERT INTO yemekler (menu_id, ad, kategori, kalori) VALUES ($1, $2, $3, $4) RETURNING *',
+          [menuId, yemek.ad, yemek.kategori, yemek.kalori]
+        );
       }
+      guncelYemekler.push(sonuc.rows[0]);
     }
 
     await client.query('COMMIT');
 
-    res.status(200).json({
-      mesaj: 'Menü başarıyla güncellendi.',
-      menu: {
-        ...menuGuncelle.rows[0],
-        yemekler: guncelYemekler
-      }
-    });
+    const guncelMenu = { ...menuGuncelle.rows[0], yemekler: guncelYemekler };
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('menu_guncellendi_bildirimi', {
+        mesaj: `${girdi.tarih} tarihli ${girdi.ogun} menüsü güncellendi.`,
+        menu: guncelMenu
+      });
+    }
+
+    res.status(200).json({ mesaj: 'Menü başarıyla güncellendi.', menu: guncelMenu });
   } catch (err) {
     await client.query('ROLLBACK');
     if (err.code === '23505') {
@@ -279,6 +292,7 @@ router.put('/:id', yoneticiGerekli, zorunluAlanKontrol(['tarih', 'ogun']), async
 });
 
 // 5. Uç Nokta: Menüyü silme (Sadece Yönetici) - DELETE /api/menuler/:id
+// Başarılı silmede gövdesiz 204 No Content döner.
 router.delete('/:id', yoneticiGerekli, async (req, res) => {
   try {
     const menuId = parseInt(req.params.id, 10);
@@ -286,12 +300,23 @@ router.delete('/:id', yoneticiGerekli, async (req, res) => {
       return res.status(400).json({ hata: 'Geçersiz menü ID formatı.' });
     }
 
-    const silmeSonuc = await pool.query('DELETE FROM menuler WHERE id = $1 RETURNING id', [menuId]);
+    const silmeSonuc = await pool.query(
+      'DELETE FROM menuler WHERE id = $1 RETURNING id, tarih, ogun',
+      [menuId]
+    );
     if (silmeSonuc.rows.length === 0) {
       return res.status(404).json({ hata: 'Silinecek menü bulunamadı.' });
     }
 
-    res.status(200).json({ mesaj: 'Menü ve bağlı yemekler başarıyla silindi.', id: menuId });
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('menu_silindi_bildirimi', {
+        mesaj: 'Bir menü yayından kaldırıldı.',
+        menuId
+      });
+    }
+
+    res.status(204).send();
   } catch (err) {
     console.error('Menü silme hatası:', err);
     res.status(500).json({ hata: 'Menü silinirken sunucu hatası oluştu.' });
