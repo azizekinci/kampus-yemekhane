@@ -1,9 +1,9 @@
 import { io } from 'socket.io-client';
+import { SUNUCU_URL } from './api';
 
-const SOCKET_URL = 'http://localhost:3000';
-
-const socket = io(SOCKET_URL, {
+const socket = io(SUNUCU_URL, {
   autoConnect: true,
+  withCredentials: true,
 });
 
 export default socket;

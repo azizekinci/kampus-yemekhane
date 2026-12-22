@@ -1,71 +1,68 @@
 import React, { useState } from 'react';
-import { X, Mail, Lock, User } from 'lucide-react';
-import api from '../services/api';
+import { useNavigate } from 'react-router-dom';
+import { Mail, Lock, User } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { hataMesaji } from '../services/api';
 
-const AuthModal = ({ acik, onKapat, onBasariliGiris }) => {
+// Ekran 1: Giriş / Kayıt
+const GirisSayfasi = () => {
+  const { girisYap, kayitOl } = useAuth();
+  const navigate = useNavigate();
+
   const [kayitModu, setKayitModu] = useState(false);
   const [adSoyad, setAdSoyad] = useState('');
   const [email, setEmail] = useState('');
   const [sifre, setSifre] = useState('');
-  const [hata, setHata] = useState('');
+  const [mesaj, setMesaj] = useState({ tip: '', metin: '' });
   const [yukleniyor, setYukleniyor] = useState(false);
-
-  if (!acik) return null;
 
   const formuGonder = async (e) => {
     e.preventDefault();
-    setHata('');
+    setMesaj({ tip: '', metin: '' });
     setYukleniyor(true);
 
     try {
-      const endpoint = kayitModu ? '/auth/register' : '/auth/login';
-      const payload = kayitModu
-        ? { full_name: adSoyad, email, password: sifre }
-        : { email, password: sifre };
-
-      const res = await api.post(endpoint, payload);
-
       if (kayitModu) {
+        await kayitOl(adSoyad, email, sifre);
         setKayitModu(false);
-        setHata('Kayıt başarılı! Şimdi giriş yapabilirsiniz.');
-      } else if (res.data.user) {
-        localStorage.setItem('kullanici', JSON.stringify(res.data.user));
-        onBasariliGiris(res.data.user);
-        onKapat();
+        setSifre('');
+        setMesaj({ tip: 'basari', metin: 'Kayıt başarılı! Şimdi giriş yapabilirsiniz.' });
+      } else {
+        await girisYap(email, sifre);
+        navigate('/');
       }
     } catch (err) {
-      setHata(
-        err.response?.data?.error ||
-          err.response?.data?.hata ||
-          err.response?.data?.mesaj ||
-          'İşlem sırasında bir hata oluştu.'
-      );
+      setMesaj({ tip: 'hata', metin: hataMesaji(err, 'İşlem sırasında bir hata oluştu.') });
     } finally {
       setYukleniyor(false);
     }
   };
 
   return (
-    <div className="modal-overlay">
+    <section className="auth-page">
       <div className="modal-card">
         <div className="modal-header">
-          <h2>{kayitModu ? 'Hesap Oluştur' : 'Giriş Yap'}</h2>
-          <button onClick={onKapat} className="btn-icon">
-            <X size={20} />
-          </button>
+          <h1>{kayitModu ? 'Hesap Oluştur' : 'Giriş Yap'}</h1>
         </div>
 
-        {hata && <div className="alert alert-error">{hata}</div>}
+        {mesaj.metin && (
+          <div className={`alert ${mesaj.tip === 'hata' ? 'alert-error' : 'alert-success'}`}>
+            {mesaj.metin}
+          </div>
+        )}
 
         <form onSubmit={formuGonder} className="auth-form">
           {kayitModu && (
             <div className="form-group">
-              <label>Ad Soyad</label>
+              <label htmlFor="adSoyad">Ad Soyad</label>
               <div className="input-with-icon">
                 <User size={16} />
                 <input
+                  id="adSoyad"
                   type="text"
                   required
+                  minLength={2}
+                  maxLength={100}
                   placeholder="Örn: Ahmet Yılmaz"
                   value={adSoyad}
                   onChange={(e) => setAdSoyad(e.target.value)}
@@ -75,10 +72,11 @@ const AuthModal = ({ acik, onKapat, onBasariliGiris }) => {
           )}
 
           <div className="form-group">
-            <label>E-posta</label>
+            <label htmlFor="email">E-posta</label>
             <div className="input-with-icon">
               <Mail size={16} />
               <input
+                id="email"
                 type="email"
                 required
                 placeholder="ogrenci@universite.edu.tr"
@@ -89,12 +87,14 @@ const AuthModal = ({ acik, onKapat, onBasariliGiris }) => {
           </div>
 
           <div className="form-group">
-            <label>Şifre</label>
+            <label htmlFor="sifre">Şifre</label>
             <div className="input-with-icon">
               <Lock size={16} />
               <input
+                id="sifre"
                 type="password"
                 required
+                minLength={kayitModu ? 6 : undefined}
                 placeholder="••••••••"
                 value={sifre}
                 onChange={(e) => setSifre(e.target.value)}
@@ -103,11 +103,7 @@ const AuthModal = ({ acik, onKapat, onBasariliGiris }) => {
           </div>
 
           <button type="submit" disabled={yukleniyor} className="btn btn-primary btn-full">
-            {yukleniyor
-              ? 'İşleniyor...'
-              : kayitModu
-              ? 'Kayıt Ol'
-              : 'Giriş Yap'}
+            {yukleniyor ? 'İşleniyor...' : kayitModu ? 'Kayıt Ol' : 'Giriş Yap'}
           </button>
         </form>
 
@@ -117,17 +113,15 @@ const AuthModal = ({ acik, onKapat, onBasariliGiris }) => {
             className="btn-link"
             onClick={() => {
               setKayitModu(!kayitModu);
-              setHata('');
+              setMesaj({ tip: '', metin: '' });
             }}
           >
-            {kayitModu
-              ? 'Zaten hesabın var mı? Giriş Yap'
-              : 'Hesabın yok mu? Kayıt Ol'}
+            {kayitModu ? 'Zaten hesabın var mı? Giriş Yap' : 'Hesabın yok mu? Kayıt Ol'}
           </button>
         </div>
       </div>
-    </div>
+    </section>
   );
 };
 
-export default AuthModal;
+export default GirisSayfasi;

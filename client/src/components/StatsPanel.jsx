@@ -1,5 +1,5 @@
 import React from 'react';
-import { BarChart3, Award, MessageSquare, UtensilsCrossed } from 'lucide-react';
+import { BarChart3, Award, MessageSquare, UtensilsCrossed, Users } from 'lucide-react';
 
 const StatsPanel = ({ istatistikler }) => {
   if (!istatistikler) return null;
@@ -8,6 +8,7 @@ const StatsPanel = ({ istatistikler }) => {
     ozet = {},
     enYuksekPuanliYemekler = [],
     kategoriIstatistikleri = [],
+    sonDegerlendirmeler = [],
   } = istatistikler;
 
   return (
@@ -43,6 +44,14 @@ const StatsPanel = ({ istatistikler }) => {
                 : '0.0'}
             </span>
             <span className="stat-label">Genel Ortalama Puan</span>
+          </div>
+        </div>
+
+        <div className="stat-box">
+          <Users size={20} />
+          <div>
+            <span className="stat-value">{ozet.toplam_ogrenci ?? 0}</span>
+            <span className="stat-label">Kayıtlı Öğrenci</span>
           </div>
         </div>
       </div>
@@ -82,8 +91,25 @@ const StatsPanel = ({ istatistikler }) => {
           </ul>
         </div>
       )}
+
+      {sonDegerlendirmeler.length > 0 && (
+        <div className="top-meals-card">
+          <h3>Son Değerlendirmeler</h3>
+          <ul className="top-meals-list">
+            {sonDegerlendirmeler.map((d) => (
+              <li key={d.id} className="top-meal-row">
+                <span>
+                  <strong>{d.kullanici_adi}</strong> · {d.yemek_adi}
+                  {d.yorum && <> — “{d.yorum}”</>}
+                </span>
+                <span className="top-meal-score">{'★'.repeat(d.puan)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 };
 
-export default StatsPanel;
+export default StatsPanel;

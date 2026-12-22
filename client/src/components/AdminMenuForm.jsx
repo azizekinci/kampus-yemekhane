@@ -1,19 +1,31 @@
 import React, { useState } from 'react';
 import { PlusCircle, Trash, CheckCircle } from 'lucide-react';
-import api from '../services/api';
+import api, { hataMesaji } from '../services/api';
+import { yerelTarih } from '../utils';
 
-const AdminMenuForm = ({ onMenuEklendi }) => {
-  const [tarih, setTarih] = useState(new Date().toISOString().split('T')[0]);
-  const [ogun, setOgun] = useState('ogle');
-  const [yemekler, setYemekler] = useState([
-    { ad: '', kalori: '', kategori: '' },
-  ]);
+const bosYemek = () => ({ id: null, ad: '', kalori: '', kategori: '' });
+
+// Menü ekleme ve düzenleme formu.
+// mevcutMenu verilirse düzenleme (PUT), verilmezse ekleme (POST) yapar.
+const AdminMenuForm = ({ mevcutMenu, onKaydedildi }) => {
+  const duzenlemeModu = Boolean(mevcutMenu);
+
+  const [tarih, setTarih] = useState(mevcutMenu ? yerelTarih(mevcutMenu.tarih) : yerelTarih());
+  const [ogun, setOgun] = useState(mevcutMenu?.ogun || 'ogle');
+  const [yemekler, setYemekler] = useState(
+    mevcutMenu?.yemekler?.length
+      ? mevcutMenu.yemekler.map((y) => ({
+          id: y.id,
+          ad: y.ad,
+          kalori: y.kalori ?? '',
+          kategori: y.kategori || '',
+        }))
+      : [bosYemek()]
+  );
   const [yukleniyor, setYukleniyor] = useState(false);
   const [bildirim, setBildirim] = useState({ tip: '', metin: '' });
 
-  const yemekSatiriEkle = () => {
-    setYemekler([...yemekler, { ad: '', kalori: '', kategori: '' }]);
-  };
+  const yemekSatiriEkle = () => setYemekler([...yemekler, bosYemek()]);
 
   const yemekSatiriSil = (index) => {
     if (yemekler.length === 1) return;
@@ -21,10 +33,8 @@ const AdminMenuForm = ({ onMenuEklendi }) => {
   };
 
   const yemekGuncelle = (index, alan, deger) => {
-    const kopya = [...yemekler];
     if (alan === 'kalori' && Number(deger) < 0) return;
-    kopya[index][alan] = deger;
-    setYemekler(kopya);
+    setYemekler(yemekler.map((y, i) => (i === index ? { ...y, [alan]: deger } : y)));
   };
 
   const formuGonder = async (e) => {
@@ -34,8 +44,9 @@ const AdminMenuForm = ({ onMenuEklendi }) => {
     const gecerliYemekler = yemekler
       .filter((y) => y.ad.trim() !== '')
       .map((y) => ({
+        ...(y.id ? { id: y.id } : {}),
         ad: y.ad.trim(),
-        kalori: y.kalori !== '' ? Math.max(0, Number(y.kalori)) : null,
+        kalori: y.kalori !== '' ? Number(y.kalori) : null,
         kategori: y.kategori.trim() || 'Ana Yemek',
       }));
 
@@ -46,23 +57,14 @@ const AdminMenuForm = ({ onMenuEklendi }) => {
 
     setYukleniyor(true);
     try {
-      await api.post('/menuler', {
-        tarih,
-        ogun,
-        yemekler: gecerliYemekler,
-      });
+      const govde = { tarih, ogun, yemekler: gecerliYemekler };
+      const res = duzenlemeModu
+        ? await api.put(`/menuler/${mevcutMenu.id}`, govde)
+        : await api.post('/menuler', govde);
 
-      setBildirim({ tip: 'basari', metin: 'Yeni menü başarıyla yayınlandı!' });
-      setYemekler([{ ad: '', kalori: '', kategori: '' }]);
-      if (onMenuEklendi) onMenuEklendi();
+      onKaydedildi?.(res.data.menu);
     } catch (err) {
-      setBildirim({
-        tip: 'hata',
-        metin:
-          err.response?.data?.hata ||
-          err.response?.data?.mesaj ||
-          'Menü eklenirken hata oluştu.',
-      });
+      setBildirim({ tip: 'hata', metin: hataMesaji(err, 'Menü kaydedilirken hata oluştu.') });
     } finally {
       setYukleniyor(false);
     }
@@ -70,7 +72,7 @@ const AdminMenuForm = ({ onMenuEklendi }) => {
 
   return (
     <div className="admin-panel">
-      <h3>Yeni Günlük Menü Yayınla</h3>
+      <h1>{duzenlemeModu ? 'Menüyü Düzenle' : 'Yeni Günlük Menü Yayınla'}</h1>
 
       {bildirim.metin && (
         <div className={`alert ${bildirim.tip === 'hata' ? 'alert-error' : 'alert-success'}`}>
@@ -81,52 +83,37 @@ const AdminMenuForm = ({ onMenuEklendi }) => {
       <form onSubmit={formuGonder} className="admin-form">
         <div className="form-row">
           <div className="form-group">
-            <label>Tarih</label>
-   <div style={{ position: 'relative' }}>
-  <input
-    type="text"
-    required
-    readOnly
-    value={tarih ? tarih.split('-').reverse().join('.') : ''}
-    placeholder="gg.aa.yyyy"
-    onClick={() => document.getElementById('gizli-takvim').showPicker()}
-    style={{ width: '100%', cursor: 'pointer', backgroundColor: '#fff' }}
-  />
-  <input
-    id="gizli-takvim"
-    type="date"
-    value={tarih}
-    min="2024-01-01"
-    max="2030-12-31"
-    onChange={(e) => setTarih(e.target.value)}
-    style={{
-      position: 'absolute',
-      opacity: 0,
-      pointerEvents: 'none',
-      width: 0,
-      height: 0,
-    }}
-  />
-</div>
+            <label htmlFor="menuTarih">Tarih</label>
+            <input
+              id="menuTarih"
+              type="date"
+              required
+              value={tarih}
+              min="2024-01-01"
+              max="2030-12-31"
+              onChange={(e) => setTarih(e.target.value)}
+            />
           </div>
 
           <div className="form-group">
-            <label>Öğün</label>
-            <select value={ogun} onChange={(e) => setOgun(e.target.value)}>
-           <option value="sabah">Kahvaltı</option>
-           <option value="ogle">Öğle Yemeği</option>
-           <option value="aksam">Akşam Yemeği</option>
-             </select>
-         </div>
+            <label htmlFor="menuOgun">Öğün</label>
+            <select id="menuOgun" value={ogun} onChange={(e) => setOgun(e.target.value)}>
+              <option value="sabah">Kahvaltı</option>
+              <option value="ogle">Öğle Yemeği</option>
+              <option value="aksam">Akşam Yemeği</option>
+            </select>
+          </div>
         </div>
 
-        <div className="meals-builder">
-          <label>Yemek Listesi</label>
+        <fieldset className="meals-builder">
+          <legend>Yemek Listesi</legend>
           {yemekler.map((yemek, idx) => (
-            <div key={idx} className="meal-input-row">
+            <div key={yemek.id ?? `yeni-${idx}`} className="meal-input-row">
               <input
                 type="text"
                 required
+                maxLength={150}
+                aria-label="Yemek adı"
                 placeholder="Yemek adı (Örn: Mercimek Çorbası)"
                 value={yemek.ad}
                 onChange={(e) => yemekGuncelle(idx, 'ad', e.target.value)}
@@ -134,14 +121,18 @@ const AdminMenuForm = ({ onMenuEklendi }) => {
               <input
                 type="number"
                 min="0"
+                max="5000"
                 step="1"
+                aria-label="Kalori"
                 placeholder="Kalori (kcal)"
                 value={yemek.kalori}
                 onChange={(e) => yemekGuncelle(idx, 'kalori', e.target.value)}
               />
               <input
                 type="text"
-                placeholder="Kategori (Örn:Ana Yemek, Ara Sıcak)"
+                maxLength={50}
+                aria-label="Kategori"
+                placeholder="Kategori (Örn: Ana Yemek, Çorba)"
                 value={yemek.kategori}
                 onChange={(e) => yemekGuncelle(idx, 'kategori', e.target.value)}
               />
@@ -151,6 +142,7 @@ const AdminMenuForm = ({ onMenuEklendi }) => {
                   onClick={() => yemekSatiriSil(idx)}
                   className="btn-icon-danger"
                   title="Satırı Sil"
+                  aria-label="Satırı Sil"
                 >
                   <Trash size={16} />
                 </button>
@@ -162,11 +154,11 @@ const AdminMenuForm = ({ onMenuEklendi }) => {
             <PlusCircle size={15} />
             Yemek Satırı Ekle
           </button>
-        </div>
+        </fieldset>
 
         <button type="submit" disabled={yukleniyor} className="btn btn-primary">
           <CheckCircle size={16} />
-          {yukleniyor ? 'Yayınlanıyor...' : 'Menüyü Yayınla'}
+          {yukleniyor ? 'Kaydediliyor...' : duzenlemeModu ? 'Değişiklikleri Kaydet' : 'Menüyü Yayınla'}
         </button>
       </form>
     </div>
